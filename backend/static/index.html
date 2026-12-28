@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI UAV Copilot // Autonomous Ground Control Station</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <!-- Header Bar -->
+  <header class="header-bar">
+    <div class="logo-area">
+      <div class="pulsing-dot"></div>
+      <h1 class="header-title">AI UAV COPILOT // AUTONOMOUS GCS</h1>
+    </div>
+    <div class="header-right">
+      <span>LINK: <span id="wsStatus" class="status-tag status-offline">CONNECTING...</span></span>
+      <span class="text-dim">FREQ: 10 Hz</span>
+      <span id="utcClock" class="text-dim">UTC: 00:00:00</span>
+    </div>
+  </header>
+
+  <!-- Main Dashboard Container -->
+  <main class="dashboard-container">
+    <!-- 1. Flight Overview Top Banner -->
+    <section class="card-panel">
+      <div class="card-title">
+        <span>Flight Overview</span>
+        <span id="flightModeBadge" class="status-tag status-offline">IDLE</span>
+      </div>
+      <div class="overview-grid">
+        <div class="metric-box">
+          <span class="metric-label">Position (X, Y)</span>
+          <span id="posXY" class="metric-val">50.0m, 50.0m</span>
+          <span id="posLatLon" class="metric-sub">37.7749°, -122.4194°</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Altitude (AGL)</span>
+          <span id="posAlt" class="metric-val" style="color: var(--accent-cyan);">0.0 m</span>
+          <span id="targetAlt" class="metric-sub">Target: 35m</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Horizontal Speed</span>
+          <span id="speedH" class="metric-val" style="color: var(--accent-emerald);">0.0 m/s</span>
+          <span id="headingDeg" class="metric-sub">Heading: 0°</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Dist to Target</span>
+          <span id="distTarget" class="metric-val" style="color: var(--accent-amber);">0 m</span>
+          <span id="distHome" class="metric-sub">Home: 0m</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Flight Duration</span>
+          <span id="flightDuration" class="metric-val">0m 0s</span>
+          <span id="distTraveled" class="metric-sub">Dist: 0m</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Mission Status</span>
+          <span id="missionState" class="metric-val" style="color: var(--accent-purple); font-size: 0.95rem;">IDLE</span>
+          <span id="waypointProgress" class="metric-sub">WP: 0 / 0</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Main Center Grid: Map + Copilot + Avionics -->
+    <div class="main-layout">
+      <!-- Tactical Airspace Map (Left) -->
+      <section class="card-panel">
+        <div class="card-title">
+          <span>Tactical Airspace Map (1000m x 1000m)</span>
+          <span id="activeLegInfo" class="text-dim" style="font-size: 0.7rem;">Grid 10m Res</span>
+        </div>
+        <div class="map-canvas-container">
+          <canvas id="tacticalMap" width="550" height="550"></canvas>
+        </div>
+        <div class="map-legend">
+          <div class="legend-item"><span class="dot" style="background: var(--accent-cyan);"></span> Active A* Route</div>
+          <div class="legend-item"><span class="dot" style="background: var(--accent-amber);"></span> Original Plan</div>
+          <div class="legend-item"><span class="dot" style="background: var(--accent-emerald);"></span> Flight Trail</div>
+          <div class="legend-item"><span class="dot" style="background: #ef4444;"></span> Obstacle Buffers</div>
+        </div>
+      </section>
+
+      <!-- AI Copilot Decision Engine (Center) -->
+      <section class="card-panel" style="display: flex; flex-direction: column;">
+        <div class="card-title">
+          <span>AI Copilot Decision Core</span>
+          <span id="copilotAssessment" class="copilot-assessment assessment-nominal">NOMINAL</span>
+        </div>
+
+        <div class="ml-score-bar-wrapper">
+          <span class="text-dim">ISOLATION FOREST ANOMALY SCORE:</span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <div class="ml-progress">
+              <div id="mlScoreFill" class="ml-progress-fill" style="width: 5%;"></div>
+            </div>
+            <span id="mlScoreVal" style="font-weight: 700;">5%</span>
+          </div>
+        </div>
+
+        <!-- Recommendations Container -->
+        <div id="recommendationsList" class="recommendations-list" style="flex: 1;">
+          <div class="rec-card">
+            <div class="rec-header">
+              <span>System Nominal</span>
+              <span class="rec-badge">INFO</span>
+            </div>
+            <p class="rec-rationale">All UAV telemetry, battery discharge, GNSS geometry, and flight envelopes are operating within certified tolerances.</p>
+            <div class="rec-action">RECOMMENDED: Continue active mission corridor navigation.</div>
+          </div>
+        </div>
+
+        <!-- Active Safety Alerts -->
+        <div id="safetyAlertsSection" style="margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--panel-border);">
+          <span class="text-dim" style="font-size: 0.65rem; text-transform: uppercase; font-family: var(--font-mono); display: block; margin-bottom: 4px;">
+            Active Safety Alerts (<span id="alertCount">0</span>)
+          </span>
+          <div id="safetyAlertsList" style="max-height: 80px; overflow-y: auto; font-family: var(--font-mono); font-size: 0.7rem; display: flex; flex-direction: column; gap: 4px;">
+            <span style="color: var(--text-dim);">No active safety violations.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Avionics Telemetry (Right) -->
+      <section class="card-panel telemetry-stack">
+        <div class="card-title">
+          <span>Avionics Subsystems</span>
+          <span id="powerUsage" class="text-dim" style="font-size: 0.7rem;">0 W</span>
+        </div>
+
+        <!-- Battery -->
+        <div class="telemetry-item">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <span class="text-dim">BATTERY SUBSYSTEM</span>
+            <span id="batPct" style="font-weight: 700; color: var(--accent-emerald);">100.0%</span>
+          </div>
+          <div class="progress-bar-container">
+            <div id="batProgressFill" class="progress-fill" style="width: 100%;"></div>
+          </div>
+          <div class="telemetry-row">
+            <div><span class="text-dim" style="display:block;">VOLTAGE</span><span id="batVolts">16.8 V</span></div>
+            <div><span class="text-dim" style="display:block;">CURRENT</span><span id="batCurrent">0.0 A</span></div>
+            <div><span class="text-dim" style="display:block;">CONSUMED</span><span id="batMah">0 mAh</span></div>
+          </div>
+          <div style="margin-top: 6px; padding-top: 4px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; justify-content: space-between; font-size: 0.65rem; color: var(--text-muted);">
+            <span>Needed to RTH: <span id="rthNeededPct">0%</span></span>
+            <span id="rthMarginPct" style="color: var(--accent-emerald); font-weight: 700;">Margin: 100%</span>
+          </div>
+        </div>
+
+        <!-- GNSS / GPS -->
+        <div class="telemetry-item">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <span class="text-dim">GNSS FIX</span>
+            <span id="gpsFixBadge" class="status-tag status-online" style="font-size: 0.65rem;">FIX_3D</span>
+          </div>
+          <div class="telemetry-row">
+            <div><span class="text-dim" style="display:block;">SATELLITES</span><span id="gpsSats">12</span></div>
+            <div><span class="text-dim" style="display:block;">HDOP</span><span id="gpsHdop">0.85</span></div>
+            <div><span class="text-dim" style="display:block;">SIGNAL</span><span id="gpsSignal">98%</span></div>
+          </div>
+        </div>
+
+        <!-- Environment & Sink Rate -->
+        <div class="telemetry-item">
+          <span class="text-dim" style="display:block; margin-bottom: 4px;">ENVIRONMENT & SINK RATE</span>
+          <div class="telemetry-row">
+            <div><span class="text-dim" style="display:block;">WIND SPEED</span><span id="windSpeed">2.0 m/s</span></div>
+            <div><span class="text-dim" style="display:block;">WIND DIR</span><span id="windDir">45°</span></div>
+            <div><span class="text-dim" style="display:block;">VERT SINK</span><span id="vertSpeed">0.0 m/s</span></div>
+          </div>
+        </div>
+
+        <!-- RF Comms -->
+        <div class="telemetry-item">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+            <span class="text-dim">RF TELEMETRY LINK</span>
+            <span id="commBadge" class="status-tag status-online" style="font-size: 0.65rem;">ONLINE</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 0.7rem;">
+            <div><span class="text-dim">RSSI: </span><span id="commRssi">-42 dBm</span></div>
+            <div><span class="text-dim">PACKET LOSS: </span><span id="commLoss">0.1%</span></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 3. Real-Time Telemetry Analytics Charts -->
+    <section class="card-panel">
+      <div class="card-title">
+        <span>Real-Time Telemetry Analytics</span>
+        <span class="text-dim" style="font-size: 0.7rem;">Rolling 60-Second Real-Time Flight Data</span>
+      </div>
+      <div class="charts-grid">
+        <div class="chart-card">
+          <div class="chart-header">
+            <span>ALTITUDE AGL (m)</span>
+            <span id="chartValAlt" style="color: var(--accent-cyan); font-weight: 700;">0.0 m</span>
+          </div>
+          <svg id="chartSvgAlt" class="chart-svg" viewBox="0 0 240 55">
+            <polyline fill="none" stroke="#00f0ff" stroke-width="1.8" points="0,50 240,50" />
+          </svg>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <span>BATTERY SoC (%)</span>
+            <span id="chartValBat" style="color: var(--accent-emerald); font-weight: 700;">100%</span>
+          </div>
+          <svg id="chartSvgBat" class="chart-svg" viewBox="0 0 240 55">
+            <polyline fill="none" stroke="#10b981" stroke-width="1.8" points="0,5 240,5" />
+          </svg>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <span>GROUND SPEED (m/s)</span>
+            <span id="chartValSpd" style="color: var(--accent-amber); font-weight: 700;">0.0 m/s</span>
+          </div>
+          <svg id="chartSvgSpd" class="chart-svg" viewBox="0 0 240 55">
+            <polyline fill="none" stroke="#f59e0b" stroke-width="1.8" points="0,50 240,50" />
+          </svg>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-header">
+            <span>VERTICAL SPEED (m/s)</span>
+            <span id="chartValVz" style="color: var(--accent-purple); font-weight: 700;">0.0 m/s</span>
+          </div>
+          <svg id="chartSvgVz" class="chart-svg" viewBox="0 0 240 55">
+            <polyline fill="none" stroke="#c084fc" stroke-width="1.8" points="0,27 240,27" />
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Flight Controls & Scenario Injections -->
+    <div class="controls-layout">
+      <!-- Flight Controls -->
+      <section class="card-panel">
+        <div class="card-title">
+          <span>Simulation Controls</span>
+          <span class="text-dim" style="font-size: 0.7rem;">Primary Flight Automation</span>
+        </div>
+        <div class="btn-grid">
+          <button id="btnTakeoff" class="btn btn-takeoff">▶ TAKEOFF</button>
+          <button id="btnPause" class="btn btn-pause">❚❚ PAUSE</button>
+          <button id="btnResume" class="btn btn-resume">► RESUME</button>
+          <button id="btnRth" class="btn btn-rth">⌂ RTH</button>
+          <button id="btnReset" class="btn btn-reset">↺ RESET</button>
+          <button id="btnStop" class="btn btn-stop">⚠ CUT MOTOR</button>
+        </div>
+        <div class="speed-selector">
+          <span class="text-dim">SIM ACCELERATION:</span>
+          <div class="speed-btn-group">
+            <button class="btn-speed active" data-speed="1.0">1x</button>
+            <button class="btn-speed" data-speed="2.0">2x</button>
+            <button class="btn-speed" data-speed="5.0">5x</button>
+            <button class="btn-speed" data-speed="10.0">10x</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Scenarios & Fault Injection -->
+      <section class="card-panel">
+        <div class="card-title">
+          <span>Flight Scenarios & Fault Injection</span>
+          <span class="text-dim" style="font-size: 0.7rem;">Test System Responses</span>
+        </div>
+        <div class="scenario-grid">
+          <button class="scenario-btn" data-scenario="NORMAL_FLIGHT">1. Normal Flight</button>
+          <button class="scenario-btn" data-scenario="LOW_BATTERY">2. Low Battery & RTH</button>
+          <button class="scenario-btn" data-scenario="GPS_FAILURE">3. GPS Loss</button>
+          <button class="scenario-btn" data-scenario="ALTITUDE_ANOMALY">4. Altitude Plunge</button>
+          <button class="scenario-btn" data-scenario="OBSTACLE_DETECTION">5. Obstacle Reroute</button>
+          <button class="scenario-btn" data-scenario="HIGH_WIND">6. High Crosswind</button>
+          <button class="scenario-btn" data-scenario="COMMUNICATION_LOSS">7. Comms Loss Failsafe</button>
+          <button class="scenario-btn" data-scenario="MULTIPLE_SIMULTANEOUS_FAILURES">8. Compound Stress Test</button>
+        </div>
+        <div class="fault-toggles">
+          <span class="text-dim">QUICK FAULT:</span>
+          <button class="btn-fault" data-fault="LOW_BATTERY">⚡ Bat Drop</button>
+          <button class="btn-fault" data-fault="GPS_FAILURE">🛰 GPS Cut</button>
+          <button class="btn-fault" data-fault="ALTITUDE_ANOMALY">📉 Sink Drop</button>
+          <button class="btn-fault" data-fault="HIGH_WIND">💨 16m/s Wind</button>
+          <button class="btn-fault" data-fault="COMM_LOSS">📡 Comms Cut</button>
+          <button id="btnAddObstacle" class="btn-action-sm">+ Dynamic Obstacle</button>
+          <button id="btnClearObstacles" class="btn-fault">Clear Obstacles</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
